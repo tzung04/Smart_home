@@ -1,0 +1,41 @@
+{
+  "board_type": "ESP32-4CH",
+  "name": "ESP32 4 Channel Relay Board",
+  "manufacturer": "Generic",
+  "description": "4 relay outputs",
+  "version": "1.0",
+  "capabilities": [
+    {
+      "index": 0,
+      "type": "relay",
+      "name": "Relay 1",
+      "gpio": 12,
+      "default_state": "off"
+      
+    },
+    {
+      "index": 1,
+      "type": "relay",
+      "name": "Relay 2",
+      "gpio": 13,
+      "default_state": "off"
+      
+    },
+    {
+      "index": 2,
+      "type": "relay",
+      "name": "Relay 3",
+      "gpio": 14,
+      "default_state": "off"
+      
+    },
+    {
+      "index": 3,
+      "type": "relay",
+      "name": "Relay 4",
+      "gpio": 15,
+      "default_state": "off"
+      
+    }
+  ]
+}

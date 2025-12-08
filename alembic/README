@@ -1,0 +1,6 @@
+Generic single-database configuration.
+
+Bất cứ khi nào sửa models, chạy:
+
+alembic revision --autogenerate -m "update schema"
+alembic upgrade head

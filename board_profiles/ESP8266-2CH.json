@@ -1,0 +1,12 @@
+{
+  "board_type": "ESP32-2CH",
+  "name": "ESP32 2 Channel Relay Board",
+  "manufacturer": "Generic",
+  "description": "2 relay outputs for multi-zone control",
+  "version": "1.0",
+  "capabilities": [
+    {"index": 0, "type": "relay", "name": "Relay 1", "gpio": 4, "default_state": "off"},
+    {"index": 1, "type": "relay", "name": "Relay 2", "gpio": 5, "default_state": "off"}
+  ]
+}
+
