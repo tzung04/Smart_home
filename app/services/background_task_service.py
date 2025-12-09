@@ -10,7 +10,7 @@ from app.models.device import Device
 logger = logging.getLogger(__name__)
 
 class BackgroundTaskManager:
-    def __init__(self, heartbeat_timeout: int = 60, check_interval: int = 10):
+    def __init__(self, heartbeat_timeout: int = 300, check_interval: int = 30):
         """
         Quản lý các tác vụ chạy ngầm của hệ thống.
         

@@ -27,8 +27,8 @@ def get_nearby_boards(
     
     boards = db.query(Board).filter(
         Board.is_paired == False,
-        Board.created_at >= time_threshold
-    ).order_by(Board.created_at.desc()).all()
+        Board.last_seen >= time_threshold
+    ).order_by(Board.last_seen.desc()).all()
     
     return boards
 
@@ -55,7 +55,7 @@ def claim_board(
     
     # Check if board was created too long ago (expired)
     time_limit = datetime.now(timezone.utc) - timedelta(minutes=5)
-    if board.created_at < time_limit:
+    if board.last_seen < time_limit:
         raise HTTPException(
             status_code=400,
             detail="Board pairing session expired. Please restart pairing mode on board."

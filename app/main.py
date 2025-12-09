@@ -24,8 +24,8 @@ async def lifespan(app: FastAPI):
         print(f"Failed to start MQTT: {e}")
     
     # Chay background task
-    # await background_task_manager.start()
-    # print("Background Task started")
+    await background_task_manager.start()
+    print("Background Task started")
 
     print("Backend started successfully")
     
