@@ -1,4 +1,6 @@
 import aiosmtplib
+import certifi
+import ssl
 from email.mime.text import MIMEText
 from app.config import settings 
 
@@ -11,6 +13,8 @@ class EmailService:
         msg["From"] = settings.SMTP_FROM
         msg["To"] = to
 
+        context = ssl.create_default_context(cafile=certifi.where())
+
         try:
             await aiosmtplib.send(
                 msg,
@@ -19,7 +23,8 @@ class EmailService:
                 username=settings.SMTP_USER,
                 password=settings.SMTP_PASS,
                 use_tls=False,
-                start_tls=True 
+                start_tls=True,
+                tls_context=context
             )
             print(f"Email sent to {to}")
         except Exception as e:
