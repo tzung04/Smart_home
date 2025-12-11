@@ -1,5 +1,5 @@
 {
-  "board_type": "ESP8266-4CH",
+  "board_type": "ESP8266-12E-4CH",
   "name": "ESP8266 4 Channel Relay Board",
   "manufacturer": "Generic",
   "description": "4 relay outputs for multi-zone control",
