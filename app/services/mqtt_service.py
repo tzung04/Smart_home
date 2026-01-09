@@ -2,13 +2,16 @@
 MQTT Service - Complete Implementation
 Xử lý business logic cho MQTT messages và board/device operations
 """
+import json
 import logging
 from datetime import datetime, timedelta, timezone
 from typing import Dict, Any, Optional, List
+from sqlalchemy import or_
 from sqlalchemy.orm import Session
 from app.database import SessionLocal
 from app.models.board import Board, BoardLog
 from app.models.device import Device, DeviceLog
+from app.models.home import Home, HomeMembership
 from app.utils.mqtt_client import mqtt_client
 import secrets
 
@@ -19,7 +22,7 @@ class MQTTService:
     """Service xử lý MQTT messages và business logic"""
     
     def __init__(self):
-        pass
+        self.startup_time = datetime.now(timezone.utc)
     
     def initialize(self):
         """Khởi tạo handlers và subscriptions"""
@@ -33,6 +36,7 @@ class MQTTService:
         # Device topics
         mqtt_client.register_handler("/devices/+/+/status", self.handle_device_status)
         # mqtt_client.register_handler("/devices/+/+/data", self.handle_device_data) 
+        mqtt_client.register_handler("/user/+/motion/config", self.handle_user_motion_config)
         
         logger.info("MQTT Service initialized")
 
@@ -241,11 +245,17 @@ class MQTTService:
                 return
             
             # Update board status
+            current_time = datetime.now(timezone.utc)
             board.is_online = True
-            board.last_seen = datetime.now(timezone.utc)
+            board.last_seen = current_time
             
             if payload.get("ip"):
                 board.ip_address = payload["ip"]
+
+            devices = db.query(Device).filter(Device.board_id == board.id).all()
+            for device in devices:
+                device.is_online = True
+                device.last_seen = current_time
             
             db.commit()
             logger.debug(f"Board {mac_address} status updated (heartbeat)")
@@ -267,6 +277,35 @@ class MQTTService:
         try:
             # Extract MAC from topic
             mac_address = topic.split('/')[2]
+
+            # Parse timestamp từ payload
+            lwt_timestamp = None
+            try:
+                if isinstance(payload, dict):
+                    lwt_timestamp = payload.get('timestamp')
+                elif isinstance(payload, str):
+                    data = json.loads(payload)
+                    lwt_timestamp = data.get('timestamp')
+            except:
+                pass
+            
+            # Nếu có timestamp, check xem LWT có cũ không
+            if lwt_timestamp:
+                lwt_time = datetime.fromtimestamp(lwt_timestamp, tz=timezone.utc)
+                lwt_age = datetime.now(timezone.utc) - lwt_time
+                print(lwt_time)
+                print(lwt_age)
+                print(lwt_timestamp)
+                # Ignore LWT cũ hơn 5 phút
+                if lwt_age.total_seconds() > 300:
+                    logger.info(f"Ignoring old LWT from {mac_address} (age: {lwt_age.total_seconds():.0f}s)")
+                    return
+            
+            # Ignore LWT trong 10 giây đầu sau khi backend khởi động
+            time_since_startup = datetime.now(timezone.utc) - self.startup_time
+            if time_since_startup.total_seconds() < 10:
+                logger.info(f"Ignoring LWT from {mac_address} during startup")
+                return
             
             db = self.get_db()
             board = db.query(Board).filter(Board.mac_address == mac_address).first()
@@ -296,6 +335,57 @@ class MQTTService:
             
         except Exception as e:
             logger.error(f"Error handling board LWT: {e}")
+        finally:
+            if db:
+                db.close()
+
+
+    def handle_user_motion_config(self, topic: str, payload: Dict):
+        db = None
+        try:
+            parts = topic.split('/')
+            user_id = int(parts[2])
+            
+            db = self.get_db()
+            
+            boards = db.query(Board).join(Home).outerjoin(HomeMembership).filter(
+                or_(
+                    Home.owner_id == user_id,           # Trường hợp là Chủ nhà
+                    HomeMembership.user_id == user_id   # Trường hợp là Thành viên
+                )
+            ).distinct().all()
+            
+            if not boards:
+                logger.warning(f"No boards found for user {user_id}")
+                return
+
+            forward_payload = {
+                "enabled": payload.get("enabled", False),
+                "timeout": payload.get("timeout", 300)
+            }
+
+            sent_count = 0
+            for board in boards:
+                # Topic cho board: /devices/{mac}/motion/config
+                target_topic = f"/devices/{board.mac_address}/motion/config"
+                
+                success = mqtt_client.publish(target_topic, forward_payload, qos=1)
+                if success:
+                    sent_count += 1
+                    self._create_board_log(
+                        db, 
+                        board.id, 
+                        "motion_config_sent", 
+                        f"Motion config updated: {forward_payload['enabled']}"
+                    )
+            
+            db.commit()
+            logger.info(f"Forwarded motion config to {sent_count} boards for user {user_id}")
+
+        except Exception as e:
+            logger.error(f"Error handling user motion config: {e}", exc_info=True)
+            if db:
+                db.rollback()
         finally:
             if db:
                 db.close()

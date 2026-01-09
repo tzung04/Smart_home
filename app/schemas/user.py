@@ -15,7 +15,7 @@ class UserLogin(BaseModel):
 
 class UserUpdate(BaseModel):
     full_name: Optional[str] = None
-    email: EmailStr
+    email: Optional[EmailStr] = None
 
 class UserPasswordUpdate(BaseModel):
     old_password: str

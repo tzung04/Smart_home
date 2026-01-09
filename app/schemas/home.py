@@ -17,6 +17,9 @@ class HomeUpdate(BaseModel):
 class HomeResponse(HomeBase):
     id: int
     owner_id: int
+    room_count: int = 0
+    device_count: int = 0
+    board_count: int = 0
     created_at: datetime
     updated_at: Optional[datetime]
     
@@ -40,6 +43,19 @@ class HomeMembershipResponse(BaseModel):
     class Config:
         from_attributes = True
 
+    
+    class Config:
+        from_attributes = True
+
+class HomeSummaryResponse(BaseModel):
+    total_homes: int
+    total_rooms: int
+    total_devices: int
+    total_boards: int  
+
+    class Config:
+        from_attributes = True
+
 class RoomBase(BaseModel):
     name: str
     room_type: Optional[str] = None
@@ -56,6 +72,3 @@ class RoomResponse(RoomBase):
     home_id: int
     created_at: datetime
     updated_at: Optional[datetime]
-    
-    class Config:
-        from_attributes = True

@@ -1,12 +1,16 @@
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
+from sqlalchemy import func
 from typing import List
 from app.database import get_db
 from app.api.deps import get_current_user, check_home_access
 from app.models.user import User
 from app.models.home import Home, HomeMembership, RoleEnum
+from app.models.board import Board
+from app.models.home import Room
+from app.models.device import Device
 from app.schemas.home import (
-    HomeCreate, HomeUpdate, HomeResponse,
+    HomeCreate, HomeUpdate, HomeResponse, HomeSummaryResponse,
     HomeMembershipCreate, HomeMembershipUpdate, HomeMembershipResponse
 )
 
@@ -48,7 +52,52 @@ def get_homes(
     
     # Combine and deduplicate
     all_homes = {home.id: home for home in owned_homes + member_homes}
-    return list(all_homes.values())
+
+    results = []
+    for home in all_homes.values():
+        room_cnt = db.query(func.count(Room.id)).filter(Room.home_id == home.id).scalar() or 0
+        board_cnt = db.query(func.count(Board.id)).filter(Board.home_id == home.id).scalar() or 0
+        device_cnt = db.query(func.count(Device.id)).join(Board).filter(Board.home_id == home.id).scalar() or 0
+            
+        home_data = HomeResponse.model_validate(home)
+        home_data.room_count = room_cnt
+        home_data.device_count = device_cnt
+        home_data.board_count = board_cnt
+        results.append(home_data)
+        
+    return results
+
+@router.get("/summary", response_model=HomeSummaryResponse)
+def get_homes_summary(
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db)
+):
+    # 1. Lấy danh sách ID các nhà (giống như cũ)
+    owned_home_ids = db.query(Home.id).filter(Home.owner_id == current_user.id).all()
+    member_home_ids = db.query(HomeMembership.home_id).filter(HomeMembership.user_id == current_user.id).all()
+    all_home_ids = list(set([h[0] for h in owned_home_ids] + [m[0] for m in member_home_ids]))
+    
+    if not all_home_ids:
+        return {"total_homes": 0, "total_rooms": 0, "total_devices": 0, "total_boards": 0}
+
+    # 2. Thực hiện đếm các thông số
+    total_rooms = db.query(func.count(Room.id)).filter(Room.home_id.in_(all_home_ids)).scalar() or 0
+    
+    total_devices = db.query(func.count(Device.id))\
+        .join(Board, Device.board_id == Board.id)\
+        .filter(Board.home_id.in_(all_home_ids))\
+        .scalar() or 0
+        
+    # 3. Đếm số lượng Board thuộc các nhà này
+    total_boards = db.query(func.count(Board.id)).filter(Board.home_id.in_(all_home_ids)).scalar() or 0
+
+    return {
+        "total_homes": len(all_home_ids),
+        "total_rooms": total_rooms,
+        "total_devices": total_devices,
+        "total_boards": total_boards
+    }
+
 
 @router.get("/{home_id}", response_model=HomeResponse)
 def get_home(
@@ -95,7 +144,11 @@ def delete_home(
     
     db.delete(home)
     db.commit()
-    return None
+    message = {
+        "success": "true",
+        "deletedHome": home
+    }
+    return message
 
 @router.post("/{home_id}/members", response_model=HomeMembershipResponse, status_code=status.HTTP_201_CREATED)
 def add_member(
@@ -190,4 +243,8 @@ def remove_member(
     
     db.delete(membership)
     db.commit()
-    return None
+    message = {
+        "success": "true",
+        "deletedMembership": membership
+    }
+    return message

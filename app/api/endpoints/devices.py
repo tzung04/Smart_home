@@ -129,6 +129,12 @@ def control_device(
     if board and board.home_id:
         check_home_access(board.home_id, current_user, db, required_role=RoleEnum.member)
 
+    if not device.is_online:
+        raise HTTPException(
+            status_code=400, 
+            detail="Device is currently offline. Please check connection."
+        )
+
     # VALIDATE COMMAND
     is_valid = board_profile_service.validate_device_command(
         board.board_type,
